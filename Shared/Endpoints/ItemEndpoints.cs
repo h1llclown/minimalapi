@@ -4,7 +4,7 @@ public static class ItemEndpoints
 {
     public static RouteGroupBuilder MapItemEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        var group = endpoints.MapGroup("/api/items").WithTags("Items");
+        var group = endpoints.MapGroup($"{ApiRoutes.V1}/items").WithTags("Items");
 
         group.MapGet("/", (DemoStore store) =>
             Results.Ok(store.Items.Values.OrderBy(item => item.Id)));
@@ -22,7 +22,7 @@ public static class ItemEndpoints
             var id = store.NextItemId();
             var item = new Item(id, request.Name, request.Description ?? string.Empty);
             store.Items[id] = item;
-            return Results.Created($"/api/items/{id}", item);
+            return Results.Created($"{ApiRoutes.V1}/items/{id}", item);
         });
 
         group.MapPut("/{id:int}", (int id, ItemRequest request, DemoStore store) =>

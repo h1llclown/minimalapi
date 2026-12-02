@@ -1,4 +1,4 @@
-namespace Shared;
+namespace Contracts.V1;
 
 public sealed record Item(int Id, string Name, string Description);
 

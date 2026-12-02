@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Shared.Controllers;
 
 [ApiController]
-[Route("api/products")]
+[Route(ApiRoutes.V1 + "/products")]
 [Produces("application/json")]
 public sealed class ProductsController(DemoStore store) : ControllerBase
 {

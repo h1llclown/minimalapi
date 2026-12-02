@@ -20,38 +20,75 @@ En .NET 10-demolösning med två körbara API-appar. Lösningen började som en 
 | --- | --- |
 | `Api1` | Items CRUD samt endast läsning av Orders |
 | `Api2` | Products inklusive stock via MVC-controller samt full Orders-hantering via Minimal API |
-| `Shared` | Modeller, endpointimplementationer och `DemoStore` |
+| `Shared` | Endpointimplementationer, Swagger-konfiguration och `DemoStore` |
 
-`Shared` är i nuläget ett gemensamt kodprojekt. Det är inte ännu uppdelat i ett rent kontraktsprojekt och ett implementation-/infrastrukturprojekt. Modellerna finns i `Shared/Models.cs`.
+`Contracts` innehåller de publika, delade modelltyperna i namnrymden `Contracts.V1`. `Shared` innehåller implementationer och använder `Contracts` via en projektreferens. Nya kontraktsversioner kan läggas sida vid sida, till exempel `Contracts.V2`, när ett inkompatibelt kontrakt behövs.
+
+## Arkitektur just nu
+
+```mermaid
+flowchart LR
+    Client[API-klient]
+    Portal[Swagger UI<br/>Api1]
+
+    subgraph Api1Process[Api1-process]
+        Api1[Api1<br/>Items + läsning av Orders]
+        Store1[(DemoStore<br/>egen in-memory-instans)]
+    end
+
+    subgraph Api2Process[Api2-process]
+        Api2[Api2<br/>Products + Orders]
+        Store2[(DemoStore<br/>egen in-memory-instans)]
+    end
+
+    Shared[Shared<br/>endpointkod + Swagger-konfiguration]
+    Contracts[Contracts<br/>V1-modeller]
+    Api3[Api3<br/>framtida]
+
+    Client --> Api1
+    Client --> Api2
+    Portal -. väljer OpenAPI-specifikation .-> Api1
+    Portal -. väljer OpenAPI-specifikation .-> Api2
+    Api1 --> Shared
+    Api2 --> Shared
+    Api1 --> Contracts
+    Api2 --> Contracts
+    Shared --> Contracts
+    Api1 --> Store1
+    Api2 --> Store2
+    Api3 -. kan referera till .-> Contracts
+```
+
+Api1 och Api2 körs som separata processer. Deras `DemoStore`-instanser är därför åtskilda och delar inte data. Api3 är en målbild, inte ett projekt som finns ännu. Det kan referera till `Contracts` utan att behöva använda `Shared`.
 
 ### Endpoints
 
 | API | Metod | Endpoint | Funktion |
 | --- | --- | --- | --- |
-| Api1 | GET | `/api/items` | Lista items |
-| Api1 | GET | `/api/items/{id}` | Hämta item |
-| Api1 | POST | `/api/items` | Skapa item |
-| Api1 | PUT | `/api/items/{id}` | Uppdatera item |
-| Api1 | DELETE | `/api/items/{id}` | Ta bort item |
-| Api1 | GET | `/api/orders` | Lista ordrar |
-| Api1 | GET | `/api/orders/{id}` | Hämta order |
-| Api2 | GET | `/api/products` | Lista produkter och stock |
-| Api2 | GET | `/api/products/{id}` | Hämta produkt |
-| Api2 | POST | `/api/products` | Skapa produkt |
-| Api2 | PUT | `/api/products/{id}` | Uppdatera produkt |
-| Api2 | PATCH | `/api/products/{id}/stock` | Sätt stock |
-| Api2 | DELETE | `/api/products/{id}` | Ta bort produkt |
-| Api2 | GET, POST | `/api/orders` | Lista eller skapa order |
-| Api2 | GET, PUT, DELETE | `/api/orders/{id}` | Hämta, uppdatera eller ta bort order |
+| Api1 | GET | `/api/v1/items` | Lista items |
+| Api1 | GET | `/api/v1/items/{id}` | Hämta item |
+| Api1 | POST | `/api/v1/items` | Skapa item |
+| Api1 | PUT | `/api/v1/items/{id}` | Uppdatera item |
+| Api1 | DELETE | `/api/v1/items/{id}` | Ta bort item |
+| Api1 | GET | `/api/v1/orders` | Lista ordrar |
+| Api1 | GET | `/api/v1/orders/{id}` | Hämta order |
+| Api2 | GET | `/api/v1/products` | Lista produkter och stock |
+| Api2 | GET | `/api/v1/products/{id}` | Hämta produkt |
+| Api2 | POST | `/api/v1/products` | Skapa produkt |
+| Api2 | PUT | `/api/v1/products/{id}` | Uppdatera produkt |
+| Api2 | PATCH | `/api/v1/products/{id}/stock` | Sätt stock |
+| Api2 | DELETE | `/api/v1/products/{id}` | Ta bort produkt |
+| Api2 | GET, POST | `/api/v1/orders` | Lista eller skapa order |
+| Api2 | GET, PUT, DELETE | `/api/v1/orders/{id}` | Hämta, uppdatera eller ta bort order |
 
 ## Målbild för delade kontrakt och versioner
 
-När Api3 tillkommer bör gemensamma API-modeller flyttas till ett separat, lättviktigt projekt, till exempel `Contracts`. API-projekten kan då referera till samma kontrakt utan att behöva ta beroenden på controllers, endpointmappningar eller datalager.
+Alla API-projekt kan referera direkt till det separata, lättviktiga `Contracts`-projektet utan att ta beroenden på controllers, endpointmappningar eller datalager.
 
 Kontraktsversioner och API-versioner är närliggande men separata beslut:
 
 - **Kontraktsversion** beskriver en versionerad .NET-assembly eller ett NuGet-paket som API-projekt kompilerar mot.
-- **API-version** beskriver vilket HTTP-kontrakt en konsument använder, exempelvis `/api/v1/...` och `/api/v2/...`.
+- **API-version** beskriver vilket HTTP-kontrakt en konsument använder. Versionen anges i URL:en, exempelvis `/api/v1/...` och `/api/v2/...`. Alla nuvarande resursroutes använder `/api/v1`.
 
 Föreslagen kompatibilitetsregel:
 
@@ -60,7 +97,15 @@ Föreslagen kompatibilitetsregel:
 3. Gör brytande ändringar i en ny major-version, med parallell support av föregående version under en övergångstid.
 4. Versionera och dokumentera OpenAPI-specifikationerna så att Swagger visar varje aktiv API-version tydligt.
 
-Detta är en föreslagen riktning, inte ännu införd versionering. Det behöver beslutas om versionering ska ske med URL, header eller båda, samt hur länge gamla versioner ska stödjas.
+URL-versionering är införd för v1. Vid en inkompatibel ändring läggs en ny routeversion och ett nytt kontraktsnamespace till, exempelvis `/api/v2/...` och `Contracts.V2`, samtidigt som v1 kan fortsätta fungera under en övergångstid. Hur länge äldre versioner ska stödjas behöver beslutas när v2 blir aktuell.
+
+## Autentisering och policies per app
+
+Api1, Api2 och ett framtida Api3 kan ha olika autentiseringsinställningar och authorization policies, trots att de använder samma `Contracts`-modeller. Policyregistrering och autentiseringskonfiguration hör hemma i respektive API-app, exempelvis i dess `Program.cs` och appsettings, inte i `Contracts`.
+
+Om endpointimplementation delas via `Shared` kan den ange ett stabilt policynamn som endpointen kräver. Varje app registrerar sedan det namnet med sina egna krav. Exempelvis kan `OrdersRead` i Api1 kräva en roll och samma policynamn i Api2 kräva ett scope. Alternativt kan API:erna använda olika policynamn om deras behörighetsregler ska skilja sig även i endpointdeklarationen. Controller-actions kan använda `[Authorize(Policy = "...")]` och Minimal API-routes `.RequireAuthorization("...")`.
+
+En policy är inte autentisering i sig. Varje app måste även konfigurera en lämplig autentiseringsmetod och middleware i ordningen `UseAuthentication()` före `UseAuthorization()`. API:erna har för närvarande ingen sådan konfiguration; policies är dokumenterad målbild, inte aktivt åtkomstskydd.
 
 ## Data och repository
 
@@ -104,7 +149,7 @@ dotnet build MinimalApi.slnx
 ## Nästa arkitekturbeslut
 
 - Vilket ansvarsområde Api3 ska få.
-- Om `Contracts` ska bli ett separat projekt och hur dess paket/assembly-versioner ska hanteras.
-- Vilken HTTP-versioneringsstrategi API:erna ska använda och vilka kontraktsversioner som ska stödjas parallellt.
+- Hur kontraktsprojektets NuGet-/assembly-versioner ska hanteras om det publiceras som ett paket.
+- Hur länge gamla URL- och kontraktsversioner ska stödjas när nya versioner släpps.
 - Om data ska delas genom ett beständigt datalager eller en separat in-memory-tjänst.
 - Om Swagger-portalen ska fortsätta ligga i Api1 eller flyttas till en separat portal.

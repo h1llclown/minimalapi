@@ -4,14 +4,14 @@ public static class OrderEndpoints
 {
     public static RouteGroupBuilder MapOrderReadEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        var group = endpoints.MapGroup("/api/orders").WithTags("Orders");
+        var group = endpoints.MapGroup($"{ApiRoutes.V1}/orders").WithTags("Orders");
         MapReadRoutes(group);
         return group;
     }
 
     public static RouteGroupBuilder MapOrderManagementEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        var group = endpoints.MapGroup("/api/orders").WithTags("Orders");
+        var group = endpoints.MapGroup($"{ApiRoutes.V1}/orders").WithTags("Orders");
         MapReadRoutes(group);
 
         group.MapPost("/", (OrderRequest request, DemoStore store) =>
@@ -24,7 +24,7 @@ public static class OrderEndpoints
             var id = store.NextOrderId();
             var order = new Order(id, request.CustomerName, request.Items.ToArray(), request.Status, DateTimeOffset.UtcNow);
             store.Orders[id] = order;
-            return Results.Created($"/api/orders/{id}", order);
+            return Results.Created($"{ApiRoutes.V1}/orders/{id}", order);
         });
 
         group.MapPut("/{id:int}", (int id, OrderRequest request, DemoStore store) =>
